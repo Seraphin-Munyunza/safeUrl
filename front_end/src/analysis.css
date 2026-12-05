@@ -1,0 +1,147 @@
+/* Extra styles for the Scan a message page, the Past scans page and the result card.
+   The main colours come from style.css */
+
+:root {
+  --warn: #9a6b12;
+  --warn-bg: #fbf3e2;
+  --unknown-bg: #eef0f3;
+}
+
+/* ----- Result card ----- */
+.risk-head {
+  padding: 2rem;
+  text-align: center;
+}
+.risk-head.high {
+  background: var(--bad-bg);
+}
+.risk-head.high .verdict-title {
+  color: var(--bad);
+}
+.risk-head.medium {
+  background: var(--warn-bg);
+}
+.risk-head.medium .verdict-title {
+  color: var(--warn);
+}
+.risk-head.low {
+  background: var(--good-bg);
+}
+.risk-head.low .verdict-title {
+  color: var(--good);
+}
+.risk-head.uncertain {
+  background: var(--unknown-bg);
+}
+
+.analysis-section {
+  margin-top: 1.4rem;
+}
+.analysis-section ul {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+.analysis-section li {
+  margin-bottom: 0.35rem;
+}
+
+.link-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: space-between;
+  align-items: center;
+  background: var(--paper);
+  border-radius: 8px;
+  padding: 0.6rem 0.8rem;
+  margin-bottom: 0.5rem;
+}
+.link-url {
+  flex: 1;
+  min-width: 0;
+  word-break: break-all;
+}
+
+.mini-badge {
+  font-size: 0.75rem;
+  font-weight: 600;
+  border-radius: 999px;
+  padding: 0.2rem 0.7rem;
+}
+.mini-badge.safe {
+  background: var(--good-bg);
+  color: var(--good);
+}
+.mini-badge.unsafe {
+  background: var(--bad-bg);
+  color: var(--bad);
+}
+.mini-badge.unknown {
+  background: var(--unknown-bg);
+  color: var(--muted);
+}
+
+.message-text {
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: var(--paper);
+  border-radius: 8px;
+  padding: 0.8rem;
+  margin-top: 0.6rem;
+}
+
+/* ----- Badges in the Past scans list (these add to history.css) ----- */
+.history-badge.warn {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+.history-badge.unknown {
+  background: var(--unknown-bg);
+  color: var(--muted);
+}
+
+/* ----- Scan a message form ----- */
+.analyze-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+.analyze-form {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 1.8rem 2rem;
+  box-shadow: 0 10px 30px rgba(20, 33, 61, 0.06);
+  margin-bottom: 2rem;
+}
+.analyze-textarea {
+  min-height: 160px;
+  resize: vertical;
+}
+.analyze-or {
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.9rem;
+  margin: 1rem 0;
+}
+.preview-image {
+  display: block;
+  max-width: 100%;
+  max-height: 220px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin-top: 0.8rem;
+}
+.privacy-note {
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin: 1rem 0 0;
+}
+
+@media (max-width: 600px) {
+  .analyze-form {
+    padding: 1.4rem 1.2rem;
+  }
+}

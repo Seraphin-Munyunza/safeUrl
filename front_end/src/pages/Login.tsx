@@ -3,7 +3,7 @@ import type { FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import AuthLayout from "../components/AuthLayout";
 import { LOGIN_URL } from "../config";
-import { saveTokens, saveUserName } from "../auth";
+import { setAccessToken, markSession, saveUserName } from "../auth";
 
 function Login() {
   const [email, setEmail] = useState("");
@@ -27,6 +27,7 @@ function Login() {
     try {
       const response = await fetch(LOGIN_URL, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           email: email.trim(),
@@ -42,21 +43,22 @@ function Login() {
         return;
       }
 
-      if (!data.accessToken || !data.refreshToken) {
-        setError("The server did not send the tokens.");
+      if (!data.accessToken) {
+        setError("The server did not send a token.");
         setLoading(false);
         return;
       }
 
-      // Save the tokens and the first name (used for the welcome message)
-      saveTokens(data.accessToken, data.refreshToken);
+      // Keep the access token in memory and remember the first name (used for the welcome message)
+      setAccessToken(data.accessToken);
+      markSession();
       if (data.user && data.user.firstName) {
         saveUserName(data.user.firstName);
       }
 
       navigate("/check");
     } catch {
-      setError("Could not reach the server. Is the backend running?");
+      setError("An unexpected error occurred. Please try again later.");
     }
 
     setLoading(false);

@@ -11,3 +11,5 @@ export const CHECK_URL = BASE_URL + "/urls/check";
 export const ME_URL = BASE_URL + "/users/me";
 export const PASSWORD_URL = BASE_URL + "/users/me/password";
 export const HISTORY_URL = BASE_URL + "/history";
+export const ANALYZE_URL = BASE_URL + "/analyze";
+export const SCANS_URL = BASE_URL + "/analyze/history";

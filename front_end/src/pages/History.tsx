@@ -1,20 +1,57 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import Navbar from "../components/Navbar";
-import { CHECK_URL, HISTORY_URL } from "../config";
+import { CHECK_URL, HISTORY_URL, SCANS_URL } from "../config";
 import { removeTokens } from "../auth";
 import { authFetch, authPost } from "../authPost";
-import type { HistoryEntry } from "../types";
+import { riskInfo } from "../riskLevel";
+import type { HistoryItem } from "../types";
 import "./history.css";
+import "../analysis.css";
+import "../check.css";
+
+type Filter = "all" | "links" | "messages";
+
+const TABS: { value: Filter; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "links", label: "Links" },
+  { value: "messages", label: "Messages" },
+];
 
 // Turns "SOCIAL_ENGINEERING" into "social engineering"
 function threatName(threatType: string): string {
   return threatType.replace(/_/g, " ").toLowerCase();
 }
 
+// The style name of the small badge for each risk level of a message
+function badgeStyle(level: string): string {
+  if (level === "high") {
+    return "unsafe";
+  }
+  if (level === "medium") {
+    return "warn";
+  }
+  if (level === "low") {
+    return "safe";
+  }
+  return "unknown";
+}
+
+// Asks the backend for one page of the history. "before" is the date of the last entry we already have.
+function fetchPage(type: string, before: string): Promise<Response> {
+  let url = HISTORY_URL + "?type=" + type;
+
+  if (before !== "") {
+    url += "&before=" + encodeURIComponent(before);
+  }
+
+  return authFetch(url, "GET");
+}
+
 function History() {
-  const [entries, setEntries] = useState<HistoryEntry[]>([]);
-  const [page, setPage] = useState(1);
+  const [filter, setFilter] = useState<Filter>("all");
+  const [items, setItems] = useState<HistoryItem[]>([]);
+  const [nextBefore, setNextBefore] = useState("");
   const [hasMore, setHasMore] = useState(false);
 
   const [pageLoading, setPageLoading] = useState(true);
@@ -22,16 +59,22 @@ function History() {
   const [error, setError] = useState("");
   const [actionError, setActionError] = useState("");
 
-  // The id of the entry that is being re-checked or deleted right now
-  const [busyId, setBusyId] = useState<number | null>(null);
+  // The key of the entry that is being re-checked or deleted right now
+  const [busyKey, setBusyKey] = useState("");
 
   const navigate = useNavigate();
 
-  // Load the first page when the page opens
+  // Load the first page when the page opens and every time the tab changes
   useEffect(() => {
+    let cancelled = false;
+
     async function loadFirstPage() {
       try {
-        const response = await authFetch(HISTORY_URL + "?page=1", "GET");
+        const response = await fetchPage(filter, "");
+
+        if (cancelled) {
+          return;
+        }
 
         if (response.status === 401) {
           removeTokens();
@@ -41,31 +84,57 @@ function History() {
 
         const data = await response.json();
 
+        if (cancelled) {
+          return;
+        }
+
         if (!response.ok) {
           setError(data.message || "Could not load your history.");
         } else {
-          setEntries(data.checks);
+          setItems(data.items);
           setHasMore(data.hasMore);
+          setNextBefore(data.nextBefore || "");
         }
       } catch {
-        setError("Could not reach the server. Is the backend running?");
+        if (!cancelled) {
+          setError("Could not reach the server. Is the backend running?");
+        }
       }
 
-      setPageLoading(false);
+      if (!cancelled) {
+        setPageLoading(false);
+      }
     }
 
     loadFirstPage();
-  }, [navigate]);
+
+    // If the tab changes before the answer arrives, the old answer is ignored
+    return () => {
+      cancelled = true;
+    };
+  }, [filter, navigate]);
+
+  // ---------- Change tab ----------
+  function handleTab(newFilter: Filter) {
+    if (newFilter === filter) {
+      return;
+    }
+
+    setFilter(newFilter);
+    setItems([]);
+    setHasMore(false);
+    setError("");
+    setActionError("");
+    setPageLoading(true);
+  }
 
   // ---------- Load more ----------
   async function handleLoadMore() {
     setActionError("");
     setLoadingMore(true);
 
-    const nextPage = page + 1;
-
     try {
-      const response = await authFetch(HISTORY_URL + "?page=" + nextPage, "GET");
+      const response = await fetchPage(filter, nextBefore);
 
       if (response.status === 401) {
         removeTokens();
@@ -79,12 +148,12 @@ function History() {
         setActionError(data.message || "Could not load more entries.");
       } else {
         // Do not add an entry that is already on the page
-        const newEntries = data.checks.filter(
-          (check: HistoryEntry) => !entries.some((entry) => entry.id === check.id),
+        const newItems = data.items.filter(
+          (item: HistoryItem) => !items.some((existing) => existing.key === item.key),
         );
-        setEntries([...entries, ...newEntries]);
-        setPage(nextPage);
+        setItems([...items, ...newItems]);
         setHasMore(data.hasMore);
+        setNextBefore(data.nextBefore || "");
       }
     } catch {
       setActionError("Could not reach the server. Is the backend running?");
@@ -94,28 +163,35 @@ function History() {
   }
 
   // ---------- View ----------
-  function handleView(entry: HistoryEntry) {
-    // The result page shows the saved result
-    navigate("/result", {
-      state: {
-        result: {
-          url: entry.url,
-          isSafe: entry.isSafe,
-          status: entry.status,
-          threats: entry.threats,
+  function handleView(item: HistoryItem) {
+    if (item.kind === "link") {
+      navigate("/result", {
+        state: {
+          result: {
+            url: item.entry.url,
+            isSafe: item.entry.isSafe,
+            status: item.entry.status,
+            threats: item.entry.threats,
+          },
         },
-      },
-    });
+      });
+    } else {
+      navigate("/message-result", { state: { analysis: item.analysis } });
+    }
   }
 
-  // ---------- Re-check (update) ----------
-  async function handleRecheck(entry: HistoryEntry) {
+  // ---------- Re-check a link (update) ----------
+  async function handleRecheck(item: HistoryItem) {
+    if (item.kind !== "link") {
+      return;
+    }
+
     setActionError("");
-    setBusyId(entry.id);
+    setBusyKey(item.key);
 
     try {
       // The check route updates the saved entry for this link
-      const response = await authPost(CHECK_URL, { url: entry.url });
+      const response = await authPost(CHECK_URL, { url: item.entry.url });
 
       if (response.status === 401) {
         removeTokens();
@@ -128,38 +204,54 @@ function History() {
       if (!response.ok || !data.success) {
         setActionError(data.message || "Could not check the link. Please try again.");
       } else {
-        const updatedEntry: HistoryEntry = {
-          id: entry.id,
-          url: entry.url,
-          isSafe: data.data.isSafe,
-          status: data.data.status,
-          threats: data.data.threats || [],
-          checkedAt: new Date().toISOString(),
+        const now = new Date().toISOString();
+
+        const updatedItem: HistoryItem = {
+          kind: "link",
+          key: item.key,
+          date: now,
+          entry: {
+            id: item.entry.id,
+            url: item.entry.url,
+            isSafe: data.data.isSafe,
+            status: data.data.status,
+            threats: data.data.threats || [],
+            checkedAt: now,
+          },
         };
 
         // Show the updated entry at the top, because it was checked most recently
-        setEntries([updatedEntry, ...entries.filter((item) => item.id !== entry.id)]);
+        setItems([updatedItem, ...items.filter((other) => other.key !== item.key)]);
       }
     } catch {
       setActionError("Could not reach the server. Is the backend running?");
     }
 
-    setBusyId(null);
+    setBusyKey("");
   }
 
   // ---------- Delete ----------
-  async function handleDelete(entry: HistoryEntry) {
-    const sure = window.confirm("Delete this link from your history?");
+  async function handleDelete(item: HistoryItem) {
+    const question =
+      item.kind === "link"
+        ? "Delete this link from your history?"
+        : "Delete this scan and its saved message?";
 
-    if (!sure) {
+    if (!window.confirm(question)) {
       return;
     }
 
     setActionError("");
-    setBusyId(entry.id);
+    setBusyKey(item.key);
+
+    // Links and messages are deleted at two different addresses
+    const url =
+      item.kind === "link"
+        ? HISTORY_URL + "/" + item.entry.id
+        : SCANS_URL + "/" + item.analysis.id;
 
     try {
-      const response = await authFetch(HISTORY_URL + "/" + entry.id, "DELETE");
+      const response = await authFetch(url, "DELETE");
 
       if (response.status === 401) {
         removeTokens();
@@ -171,13 +263,13 @@ function History() {
         const data = await response.json();
         setActionError(data.message || "Could not delete the entry.");
       } else {
-        setEntries(entries.filter((item) => item.id !== entry.id));
+        setItems(items.filter((other) => other.key !== item.key));
       }
     } catch {
       setActionError("Could not reach the server. Is the backend running?");
     }
 
-    setBusyId(null);
+    setBusyKey("");
   }
 
   return (
@@ -186,63 +278,103 @@ function History() {
 
       <div className="page">
         <h2 className="auth-title">Your history</h2>
-        <p className="auth-subtitle">The links you have checked before.</p>
+        <p className="auth-subtitle">The links and messages you have checked before.</p>
+
+        <div className="history-tabs">
+          {TABS.map((tab) => (
+            <button
+              key={tab.value}
+              className={"history-tab" + (filter === tab.value ? " active" : "")}
+              onClick={() => handleTab(tab.value)}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
 
         {pageLoading && <p className="text-muted">Loading your history...</p>}
 
         {error !== "" && <div className="form-error">{error}</div>}
         {actionError !== "" && <div className="form-error">{actionError}</div>}
 
-        {!pageLoading && error === "" && entries.length === 0 && (
+        {!pageLoading && error === "" && items.length === 0 && (
           <div className="history-empty">
-            <p>You have not checked any links yet.</p>
+            <p>
+              {filter === "all" && "You have not checked anything yet."}
+              {filter === "links" && "You have not checked any links yet."}
+              {filter === "messages" && "You have not scanned any messages yet."}
+            </p>
             <Link to="/check" className="btn-main d-inline-block text-decoration-none">
-              Check a link
+              Check something
             </Link>
           </div>
         )}
 
-        {entries.map((entry) => (
-          <div className="history-item" key={entry.id}>
+        {items.map((item) => (
+          <div className="history-item" key={item.key}>
             <div className="history-main">
-              {entry.isSafe ? (
-                <span className="history-badge safe">No threats found</span>
+              {item.kind === "link" ? (
+                <>
+                  {item.entry.isSafe ? (
+                    <span className="history-badge safe">No threats found</span>
+                  ) : (
+                    <span className="history-badge unsafe">Potentially unsafe</span>
+                  )}
+                  <span className="type-tag">Link</span>
+
+                  <div className="history-url">{item.entry.url}</div>
+
+                  <div className="history-meta">
+                    Checked on {new Date(item.date).toLocaleString()}
+                    {!item.entry.isSafe && item.entry.threats.length > 0 && (
+                      <span>
+                        {" "}
+                        · {item.entry.threats.map((threat) => threatName(threat.threatType)).join(", ")}
+                      </span>
+                    )}
+                  </div>
+                </>
               ) : (
-                <span className="history-badge unsafe">Potentially unsafe</span>
-              )}
-
-              <div className="history-url">{entry.url}</div>
-
-              <div className="history-meta">
-                Checked on {new Date(entry.checkedAt).toLocaleString()}
-                {!entry.isSafe && entry.threats.length > 0 && (
-                  <span>
-                    {" "}
-                    · {entry.threats.map((threat) => threatName(threat.threatType)).join(", ")}
+                <>
+                  <span className={"history-badge " + badgeStyle(item.analysis.riskLevel)}>
+                    {riskInfo(item.analysis.riskLevel).title}
                   </span>
-                )}
-              </div>
+                  <span className="type-tag">Message</span>
+
+                  <div className="history-url">
+                    {item.analysis.messageText.slice(0, 120)}
+                    {item.analysis.messageText.length > 120 ? "..." : ""}
+                  </div>
+
+                  <div className="history-meta">
+                    Scanned on {new Date(item.date).toLocaleString()} ·{" "}
+                    {item.analysis.source === "screenshot" ? "screenshot" : "text"}
+                  </div>
+                </>
+              )}
             </div>
 
             <div className="history-actions">
               <button
                 className="history-btn"
-                onClick={() => handleView(entry)}
-                disabled={busyId === entry.id}
+                onClick={() => handleView(item)}
+                disabled={busyKey === item.key}
               >
                 View
               </button>
-              <button
-                className="history-btn"
-                onClick={() => handleRecheck(entry)}
-                disabled={busyId === entry.id}
-              >
-                {busyId === entry.id ? "Working..." : "Re-check"}
-              </button>
+              {item.kind === "link" && (
+                <button
+                  className="history-btn"
+                  onClick={() => handleRecheck(item)}
+                  disabled={busyKey === item.key}
+                >
+                  {busyKey === item.key ? "Working..." : "Re-check"}
+                </button>
+              )}
               <button
                 className="history-btn danger"
-                onClick={() => handleDelete(entry)}
-                disabled={busyId === entry.id}
+                onClick={() => handleDelete(item)}
+                disabled={busyKey === item.key}
               >
                 Delete
               </button>

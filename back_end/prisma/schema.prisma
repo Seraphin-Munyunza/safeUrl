@@ -8,14 +8,15 @@ datasource db {
 }
 
 model User {
-  id            Int            @id @default(autoincrement())
-  firstName     String
-  secondName    String
-  email         String         @unique
-  password      String
-  createdAt     DateTime       @default(now())
-  refreshTokens RefreshToken[]
-  urlChecks     UrlCheck[]
+  id              Int               @id @default(autoincrement())
+  firstName       String
+  secondName      String
+  email           String            @unique
+  password        String
+  createdAt       DateTime          @default(now())
+  refreshTokens   RefreshToken[]
+  urlChecks       UrlCheck[]
+  messageAnalyses MessageAnalysis[]
 }
 
 model RefreshToken {
@@ -40,4 +41,23 @@ model UrlCheck {
   // One entry per link for each user. Checking the same link again updates this entry.
   @@unique([userId, url])
   @@index([userId, checkedAt])
+}
+
+model MessageAnalysis {
+  id              Int      @id @default(autoincrement())
+  userId          Int
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  source          String // "text" or "screenshot"
+  messageText     String
+  language        String
+  riskLevel       String
+  explanation     String
+  tactics         String[]
+  advice          String[]
+  linkUrls        String[]
+  flaggedLinkUrls String[]
+  unknownLinkUrls String[]
+  createdAt       DateTime @default(now())
+
+  @@index([userId, createdAt])
 }

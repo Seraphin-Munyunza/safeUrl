@@ -7,11 +7,25 @@ import {
   createRefreshToken,
   deleteRefreshToken,
 } from "../tokens";
+import { setRefreshCookie, clearRefreshCookie } from "../cookies";
+import { checkPassword } from "../passwordRules";
+import {
+  loginLimiter,
+  signupLimiter,
+  refreshLimiter,
+  minutesLocked,
+  recordFailedLogin,
+  clearFailedLogins,
+} from "../rateLimits";
 
 const router = Router();
 
+// The hash of a password nobody knows. We use it when the email does not exist,
+// so the answer takes the same time as for a real account.
+const dummyHash = await Bun.password.hash("never-used-" + crypto.randomUUID());
+
 // ---------- SIGN UP ----------
-router.post("/signup", async (req, res) => {
+router.post("/signup", signupLimiter, async (req, res) => {
   try {
     const { firstName, secondName, email, password } = req.body ?? {};
 
@@ -38,11 +52,10 @@ router.post("/signup", async (req, res) => {
       return;
     }
 
-    if (password.length < 6) {
-      res.status(400).json({
-        success: false,
-        message: "The password must have at least 6 characters.",
-      });
+    const passwordProblem = await checkPassword(password, cleanEmail);
+
+    if (passwordProblem) {
+      res.status(400).json({ success: false, message: passwordProblem });
       return;
     }
 
@@ -76,7 +89,7 @@ router.post("/signup", async (req, res) => {
 });
 
 // ---------- LOG IN ----------
-router.post("/login", async (req, res) => {
+router.post("/login", loginLimiter, async (req, res) => {
   try {
     const { email, password } = req.body ?? {};
 
@@ -92,32 +105,49 @@ router.post("/login", async (req, res) => {
 
     const cleanEmail = email.trim().toLowerCase();
 
+    // Stop early if this email had too many wrong passwords
+    const lockedMinutes = minutesLocked(cleanEmail);
+
+    if (lockedMinutes > 0) {
+      res.status(429).json({
+        success: false,
+        message:
+          "Too many wrong attempts for this account. Please try again in " +
+          lockedMinutes +
+          " minute(s).",
+      });
+      return;
+    }
+
     const user = await prisma.user.findUnique({
       where: { email: cleanEmail },
     });
 
+    // Always check a password, even when the user does not exist, so both cases take the same time
+    const passwordIsCorrect = await Bun.password.verify(
+      password,
+      user ? user.password : dummyHash,
+    );
+
     // Same message for a wrong email and a wrong password, so nobody can guess which emails exist
-    if (!user) {
+    if (!user || !passwordIsCorrect) {
+      recordFailedLogin(cleanEmail);
       res.status(401).json({ success: false, message: "Wrong email or password." });
       return;
     }
 
-    const passwordIsCorrect = await Bun.password.verify(password, user.password);
+    clearFailedLogins(cleanEmail);
 
-    if (!passwordIsCorrect) {
-      res.status(401).json({ success: false, message: "Wrong email or password." });
-      return;
-    }
-
-    // Create both tokens
+    // The access token goes in the answer. The refresh token goes in a protected cookie.
     const accessToken = createAccessToken(user.id);
     const refreshToken = await createRefreshToken(user.id);
+
+    setRefreshCookie(res, refreshToken);
 
     res.json({
       success: true,
       message: "Logged in successfully.",
       accessToken: accessToken,
-      refreshToken: refreshToken,
       user: {
         id: user.id,
         firstName: user.firstName,
@@ -132,13 +162,13 @@ router.post("/login", async (req, res) => {
 });
 
 // ---------- REFRESH ----------
-// The front end sends the refresh token here when the access token has expired
-router.post("/refresh", async (req, res) => {
+// The browser sends the refresh token cookie by itself. JavaScript never touches it.
+router.post("/refresh", refreshLimiter, async (req, res) => {
   try {
-    const { refreshToken } = req.body ?? {};
+    const refreshToken = req.cookies?.refreshToken;
 
     if (typeof refreshToken !== "string" || refreshToken === "") {
-      res.status(400).json({ success: false, message: "The refresh token is missing." });
+      res.status(401).json({ success: false, message: "You are not logged in." });
       return;
     }
 
@@ -149,6 +179,7 @@ router.post("/refresh", async (req, res) => {
       const decoded = jwt.verify(refreshToken, JWT_REFRESH_SECRET) as { userId: number };
       userId = decoded.userId;
     } catch {
+      clearRefreshCookie(res);
       res.status(401).json({
         success: false,
         message: "Your session has expired. Please log in again.",
@@ -160,6 +191,7 @@ router.post("/refresh", async (req, res) => {
     const tokenWasFound = await deleteRefreshToken(refreshToken);
 
     if (!tokenWasFound) {
+      clearRefreshCookie(res);
       res.status(401).json({
         success: false,
         message: "Your session has expired. Please log in again.",
@@ -167,15 +199,16 @@ router.post("/refresh", async (req, res) => {
       return;
     }
 
-    // Step 3: give the user a new access token and a new refresh token
+    // Step 3: give the user a new access token and put a new refresh token in the cookie
     const newAccessToken = createAccessToken(userId);
     const newRefreshToken = await createRefreshToken(userId);
+
+    setRefreshCookie(res, newRefreshToken);
 
     res.json({
       success: true,
       message: "Token refreshed.",
       accessToken: newAccessToken,
-      refreshToken: newRefreshToken,
     });
   } catch (error) {
     console.log(error);
@@ -186,13 +219,14 @@ router.post("/refresh", async (req, res) => {
 // ---------- LOG OUT ----------
 router.post("/logout", async (req, res) => {
   try {
-    const { refreshToken } = req.body ?? {};
+    const refreshToken = req.cookies?.refreshToken;
 
     // Delete the refresh token so it can never be used again
     if (typeof refreshToken === "string" && refreshToken !== "") {
       await deleteRefreshToken(refreshToken);
     }
 
+    clearRefreshCookie(res);
     res.json({ success: true, message: "Logged out." });
   } catch (error) {
     console.log(error);

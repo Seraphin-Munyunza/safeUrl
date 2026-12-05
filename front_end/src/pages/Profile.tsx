@@ -3,7 +3,7 @@ import type { FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import Navbar from "../components/Navbar";
 import { ME_URL, PASSWORD_URL } from "../config";
-import { removeTokens, saveTokens, saveUserName } from "../auth";
+import { removeTokens, saveUserName, setAccessToken } from "../auth";
 import { authFetch } from "../authPost";
 import "../profile.css";
 
@@ -117,8 +117,8 @@ function Profile() {
       return;
     }
 
-    if (newPassword.length < 6) {
-      setPasswordError("The new password must have at least 6 characters.");
+    if (newPassword.length < 8) {
+      setPasswordError("The new password must have at least 8 characters.");
       return;
     }
 
@@ -154,8 +154,8 @@ function Profile() {
         return;
       }
 
-      // The backend logs out all devices and sends new tokens for this one
-      saveTokens(data.accessToken, data.refreshToken);
+      // The backend logs out all devices. The new refresh token arrives in the cookie.
+      setAccessToken(data.accessToken);
 
       setCurrentPassword("");
       setNewPassword("");
@@ -247,6 +247,9 @@ function Profile() {
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                   />
+                  <p className="field-note">
+                    Use at least 8 characters. A short phrase of several words works well.
+                  </p>
                 </div>
 
                 <div className="mb-4">

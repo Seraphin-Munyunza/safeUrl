@@ -1,6 +1,9 @@
 import { Router } from "express";
 import { prisma } from "../db";
 import { createAccessToken, createRefreshToken } from "../tokens";
+import { setRefreshCookie } from "../cookies";
+import { checkPassword } from "../passwordRules";
+import { passwordLimiter } from "../rateLimits";
 
 const router = Router();
 
@@ -74,7 +77,7 @@ router.patch("/me", async (req, res) => {
 });
 
 // ---------- CHANGE MY PASSWORD ----------
-router.patch("/me/password", async (req, res) => {
+router.patch("/me/password", passwordLimiter, async (req, res) => {
   try {
     const userId = res.locals.userId as number;
     const { currentPassword, newPassword } = req.body ?? {};
@@ -88,14 +91,6 @@ router.patch("/me/password", async (req, res) => {
       res.status(400).json({
         success: false,
         message: "Please enter your current password and your new password.",
-      });
-      return;
-    }
-
-    if (newPassword.length < 6) {
-      res.status(400).json({
-        success: false,
-        message: "The new password must have at least 6 characters.",
       });
       return;
     }
@@ -123,6 +118,13 @@ router.patch("/me/password", async (req, res) => {
       return;
     }
 
+    const passwordProblem = await checkPassword(newPassword, user.email);
+
+    if (passwordProblem) {
+      res.status(400).json({ success: false, message: passwordProblem });
+      return;
+    }
+
     const hashedPassword = await Bun.password.hash(newPassword);
 
     await prisma.user.update({
@@ -137,11 +139,12 @@ router.patch("/me/password", async (req, res) => {
     const accessToken = createAccessToken(userId);
     const refreshToken = await createRefreshToken(userId);
 
+    setRefreshCookie(res, refreshToken);
+
     res.json({
       success: true,
       message: "Password changed successfully.",
       accessToken: accessToken,
-      refreshToken: refreshToken,
     });
   } catch (error) {
     console.log(error);

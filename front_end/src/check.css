@@ -1,0 +1,103 @@
+/* Extra styles for the buttons in the search box on the check page and the tabs on the history page.
+   The colours come from style.css */
+
+/* ----- Buttons inside the search box ----- */
+.search-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-shrink: 0;
+}
+
+.ai-toggle {
+  background: #fff;
+  color: var(--navy);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0.5rem 1.15rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ai-toggle:hover {
+  border-color: var(--gold);
+}
+.ai-toggle.on {
+  background: var(--navy);
+  color: #fff;
+  border-color: var(--navy);
+}
+
+.go-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 46px;
+  height: 46px;
+  border: none;
+  border-radius: 50%;
+  background: var(--navy);
+  color: #fff;
+}
+.go-btn:hover:not(:disabled) {
+  background: var(--navy-soft);
+}
+.go-btn:disabled {
+  opacity: 0.6;
+}
+
+/* ----- Bottom row of the AI form ----- */
+.analyze-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.analyze-language {
+  flex: 1;
+  min-width: 200px;
+  max-width: 280px;
+}
+
+@media (max-width: 600px) {
+  .search-actions {
+    justify-content: flex-end;
+  }
+  .analyze-language {
+    max-width: none;
+  }
+}
+
+/* ----- Tabs and labels on the history page ----- */
+.history-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1.5rem;
+}
+.history-tab {
+  background: #fff;
+  color: var(--navy);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0.35rem 1.1rem;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.history-tab:hover {
+  border-color: var(--gold);
+}
+.history-tab.active {
+  background: var(--navy);
+  color: #fff;
+  border-color: var(--navy);
+}
+
+.type-tag {
+  margin-left: 0.6rem;
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}

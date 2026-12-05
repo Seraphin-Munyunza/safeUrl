@@ -1,17 +1,16 @@
 import { Link, useNavigate } from "react-router-dom";
-import { getRefreshToken, removeTokens } from "../auth";
+import { removeTokens } from "../auth";
 import { LOGOUT_URL } from "../config";
 
 function Navbar() {
   const navigate = useNavigate();
 
   async function handleLogout() {
-    // Tell the backend to cancel the refresh token
+    // Tell the backend to cancel the refresh token. The browser sends the cookie by itself.
     try {
       await fetch(LOGOUT_URL, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ refreshToken: getRefreshToken() }),
+        credentials: "include",
       });
     } catch {
       // If the server cannot be reached we still log out here

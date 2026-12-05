@@ -3,6 +3,7 @@ import SignUp from "./pages/SignUp";
 import Login from "./pages/Login";
 import CheckUrl from "./pages/CheckUrl";
 import Result from "./pages/Result";
+import MessageResult from "./pages/MessageResult";
 import Profile from "./pages/Profile";
 import History from "./pages/History";
 import ProtectedRoute from "./components/ProtectedRoute";
@@ -30,6 +31,14 @@ function App() {
         }
       />
       <Route
+        path="/message-result"
+        element={
+          <ProtectedRoute>
+            <MessageResult />
+          </ProtectedRoute>
+        }
+      />
+      <Route
         path="/history"
         element={
           <ProtectedRoute>
@@ -45,6 +54,10 @@ function App() {
           </ProtectedRoute>
         }
       />
+
+      {/* The old addresses now lead to the new pages, so old bookmarks keep working */}
+      <Route path="/analyze" element={<Navigate to="/check" />} />
+      <Route path="/scans" element={<Navigate to="/history" />} />
     </Routes>
   );
 }

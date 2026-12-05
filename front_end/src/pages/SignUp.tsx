@@ -36,8 +36,8 @@ function SignUp() {
       return;
     }
 
-    if (password.length < 6) {
-      setError("The password must have at least 6 characters.");
+    if (password.length < 8) {
+      setError("The password must have at least 8 characters.");
       return;
     }
 
@@ -121,6 +121,9 @@ function SignUp() {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
+          <div className="form-text">
+            Use at least 8 characters. A short phrase of several words works well.
+          </div>
         </div>
 
         <div className="mb-4">
