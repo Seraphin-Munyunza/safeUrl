@@ -1,0 +1,57 @@
+/* Styles that make the top bar work on phones.
+   On a wide screen the links sit in a row. On a narrow screen they hide behind a menu button.
+   The colours and the basic .topbar styles come from style.css */
+
+.topbar-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* The menu button is only visible on small screens */
+.menu-btn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 38px;
+  padding: 0;
+  background: transparent;
+  color: #f4efe4;
+  border: 1px solid rgba(244, 239, 228, 0.5);
+  border-radius: 6px;
+}
+.menu-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+@media (max-width: 700px) {
+  .topbar {
+    flex-wrap: wrap;
+    padding: 0.8rem 1rem;
+  }
+
+  .menu-btn {
+    display: inline-flex;
+  }
+
+  /* Hidden until the menu button is pressed */
+  .topbar-links {
+    display: none;
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+    margin-top: 0.8rem;
+    padding-top: 0.8rem;
+    border-top: 1px solid rgba(244, 239, 228, 0.2);
+  }
+  .topbar-links.open {
+    display: flex;
+  }
+
+  .topbar-links .topbar-btn {
+    padding: 0.7rem 1rem;
+    text-align: left;
+  }
+}
